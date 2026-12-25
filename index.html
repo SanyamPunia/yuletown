@@ -1,0 +1,1184 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Santa cursor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --sky-top:#d4e0f0;--sky-mid:#e8eef7;--sky-low:#f8f5f0;
+  --ink:#22304a;--text:#62708a;--hover:rgba(255,255,255,.5);
+  --pill:#ffffff;--pill-shadow:0 1px 2px rgba(40,60,100,.10),0 8px 20px rgba(40,60,100,.10);
+  --focus:#7aa2e3;
+  --glass:rgba(248,250,253,.74);--glass-blur:blur(16px) saturate(1.5);--glass-shadow:0 0 0 1px rgba(255,255,255,.7) inset,0 10px 30px rgba(40,60,100,.14);
+  /* Replaced by a real spring curve from JS when linear() is supported. */
+  --spring:cubic-bezier(.34,1.56,.64,1);--spring-dur:.5s;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{height:100%;background:linear-gradient(180deg,var(--sky-top) 0%,var(--sky-mid) 55%,var(--sky-low) 100%) fixed}
+body{height:100%;margin:0;color:var(--ink);font:500 16px/1.4 Figtree,system-ui,sans-serif;overflow:hidden;overscroll-behavior:none;user-select:none;-webkit-user-select:none;touch-action:none}
+@media (any-pointer:fine){html,html *{cursor:none!important}}
+button{font:inherit;color:inherit;background:none;border:0;padding:0}
+button:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.layer{position:fixed;inset:0;width:100%!important;height:100%!important;pointer-events:none}
+#snow{z-index:15}
+#stage{z-index:10}
+#fx{z-index:20}
+#vignette{z-index:16;background:radial-gradient(120% 90% at 50% 55%,transparent 55%,rgba(34,48,84,.16) 100%)}
+header{position:relative;z-index:30;display:flex;align-items:center;height:72px;padding:0 28px;gap:10px}
+h1{margin:0;font-size:20px;font-weight:700;display:flex;align-items:center;gap:10px;height:48px;padding:0 18px 0 8px;border-radius:24px;background:var(--glass);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);box-shadow:var(--glass-shadow)}
+#logo{width:34px;height:34px}
+#sound{margin-left:auto;width:48px;height:48px;border-radius:50%;display:grid;place-items:center;background:var(--glass);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);box-shadow:var(--glass-shadow);transition:transform var(--spring-dur) var(--spring),background-color .15s}
+#sound:hover{background:#fff}
+#sound:active{transform:scale(.88);transition:transform .08s ease-out,background-color .15s}
+#sound svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#sound .s{fill:currentColor}
+#sound[aria-pressed=true] .x,#sound[aria-pressed=false] .w{display:none}
+#moves{position:fixed;z-index:30;left:50%;translate:-50% 0;bottom:16px;max-width:calc(100% - 24px);display:flex;gap:4px;padding:6px;overflow-x:auto;scrollbar-width:none;border-radius:24px;background:var(--glass);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);box-shadow:var(--glass-shadow)}
+#moves::-webkit-scrollbar{display:none}
+#moves[hidden]{display:none}
+#pill{position:absolute;left:0;top:6px;bottom:6px;width:96px;border-radius:18px;background:var(--pill);box-shadow:var(--pill-shadow);opacity:0;pointer-events:none;transform-origin:center;will-change:transform,opacity}
+#moves button{position:relative;z-index:1;flex:none;width:96px;display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px 0 8px;border-radius:18px;color:var(--text);font-size:14px;transition:transform var(--spring-dur) var(--spring),background-color .15s,color .15s}
+#moves button:hover{background:var(--hover);color:var(--ink)}
+#moves button:active{transform:scale(.92);transition:transform .08s ease-out,background-color .15s,color .15s}
+#moves button.on{color:var(--ink);background:none}
+#moves canvas{width:64px;height:64px}
+.haptic{position:fixed;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none;clip:rect(0 0 0 0)}
+@media (max-width:640px){header{padding:0 12px}}
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<header>
+  <h1><canvas id="logo" aria-hidden="true"></canvas>Santa cursor</h1>
+  <button type="button" id="sound" aria-pressed="false" aria-label="Sound" title="Sound">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path class="s" d="M3 9.5h3.5L11 5.5v13l-4.5-4H3z"/><path class="w" d="M14.8 9.2a4 4 0 0 1 0 5.6M17.8 6.4a8 8 0 0 1 0 11.2"/><path class="x" d="M15.5 9.5l5 5M20.5 9.5l-5 5"/></svg>
+  </button>
+</header>
+<div id="moves" role="group" aria-label="Things Santa does" hidden><span id="pill" aria-hidden="true"></span></div>
+<div class="haptic" aria-hidden="true"><input type="checkbox" id="hap" switch tabindex="-1"><label for="hap" id="hapLabel"></label></div>
+<canvas id="snow" class="layer" aria-hidden="true"></canvas>
+<div id="vignette" class="layer" aria-hidden="true"></div>
+<canvas id="fx" class="layer" aria-hidden="true"></canvas>
+<script type="module">
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { buildCity } from './city.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+
+const V3 = THREE.Vector3;
+const TAU = Math.PI * 2;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const ease = t => t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+const backOut = (t, s = 1.25) => { const u = t - 1; return 1 + (s + 1) * u * u * u + s * u * u; };
+// Ramps 0 to 1 between a and b with a small overshoot, holds, then eases back to 0 between c and d.
+const env = (p, a, b, c, d) => p < a ? 0 : p < b ? backOut((p - a) / (b - a)) : p < c ? 1 : p < d ? 1 - ease((p - c) / (d - c)) : 0;
+const rand = (a, b) => a + Math.random() * (b - a);
+const easeIn = t => t * t, easeOut = t => t * (2 - t);
+// Keyframe track: [[p, value, easing], ...]. The easing on a key shapes the segment that ends at it.
+function kf(p, keys) {
+  if (p <= keys[0][0]) return keys[0][1];
+  for (let i = 1; i < keys.length; i++) {
+    const [p1, v1, e = ease] = keys[i];
+    if (p <= p1) { const [p0, v0] = keys[i - 1]; return lerp(v0, v1, e((p - p0) / (p1 - p0))); }
+  }
+  return keys[keys.length - 1][1];
+}
+const wrapAngle = a => Math.atan2(Math.sin(a), Math.cos(a));
+const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// ---------- springs ----------
+// Every moving value is a damped spring {x, v}. k is stiffness, z is the damping ratio (below 1 overshoots).
+const SP = (k, z) => ({ k, d: 2 * Math.sqrt(k) * z });
+const sv = (x = 0) => ({ x, v: 0 });
+function step(s, target, c, h, f = 0) { s.v += (c.k * (target - s.x) - c.d * s.v + f) * h; s.x += s.v * h; }
+const POS = SP(380, .78), YAW = SP(110, .72), LEAN = SP(140, .32), HAT = SP(70, .22), POM = SP(150, .18), SQ = SP(420, .3),
+  BELLY = SP(260, .12), REST_IN = SP(28, 1), REST_OUT = SP(160, .9), HOP = SP(260, .42), HOLD = SP(300, .7),
+  CAM = SP(600, .2), PAR = SP(30, 1), DOT = SP(700, .45), GHOLD = SP(240, .45), PSQ = SP(520, .26), HOV = SP(300, .5),
+  PILL = SP(320, .72), FADE = SP(500, 1);
+const G = 22;          // gravity, world units per second squared
+const PX = 52;         // about 52 screen pixels per world unit at the default camera distance
+
+if (CSS.supports('transition-timing-function', 'linear(0, 1)')) {
+  const z = .42, w = 24, T = .5, wd = w * Math.sqrt(1 - z * z), pts = [];
+  for (let i = 0; i <= 48; i++) { const t = i / 48 * T; pts.push((1 - Math.exp(-z * w * t) * (Math.cos(wd * t) + z * w / wd * Math.sin(wd * t))).toFixed(4)); }
+  pts[48] = '1';
+  document.documentElement.style.setProperty('--spring', `linear(${pts.join(',')})`);
+}
+
+// ---------- haptics ----------
+// Android uses the Vibration API. iOS Safari 18+ has no API, but tapping the label of a switch input plays the system tick.
+const hapLabel = document.getElementById('hapLabel');
+const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+let lastHaptic = 0;
+function haptic(pattern = 8) {
+  const now = performance.now(); if (now - lastHaptic < 40) return; lastHaptic = now;
+  if (navigator.vibrate) navigator.vibrate(pattern); else if (IOS) hapLabel.click();
+}
+
+// ---------- materials and textures ----------
+const COL = { red: '#ee5d4f', fur: '#fbfbfd', skin: '#fcd5bd', nose: '#f08a7e', cheek: '#f7a597', ink: '#352f2c', belt: '#4d423d',
+  gold: '#f5c85f', green: '#5cad74', sack: '#d3a171', sackD: '#b98656', mouth: '#8f3d33', blue: '#78adec', pink: '#f39db1' };
+function canvasTex(w, h, draw) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+}
+const paperTex = () => {
+  const t = canvasTex(128, 128, (c, w, h) => {
+    c.fillStyle = '#fbf4e3'; c.fillRect(0, 0, w, h); c.strokeStyle = '#cdbd98'; c.lineWidth = 6; c.lineCap = 'round';
+    for (let y = 22; y < h; y += 32) { c.beginPath(); c.moveTo(20, y); c.lineTo(70 + (y * 7) % 34, y); c.stroke(); }
+  });
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+};
+const brickTex = canvasTex(256, 256, (c, w, h) => {
+  c.fillStyle = '#c96d55'; c.fillRect(0, 0, w, h);
+  const bh = 32, bw = 64, tones = ['#e3896c', '#dd8064', '#e89276'];
+  for (let r = 0; r < h / bh; r++) for (let x = -(r % 2) * bw / 2, i = 0; x < w; x += bw, i++) {
+    c.fillStyle = tones[(r + i) % 3]; c.beginPath(); c.roundRect(x + 3, r * bh + 3, bw - 6, bh - 6, 5); c.fill();
+  }
+});
+const blobTex = canvasTex(128, 128, (c, w, h) => {
+  const g = c.createRadialGradient(64, 64, 0, 64, 64, 64);
+  g.addColorStop(0, 'rgba(40,60,100,.55)'); g.addColorStop(.6, 'rgba(40,60,100,.18)'); g.addColorStop(1, 'rgba(40,60,100,0)');
+  c.fillStyle = g; c.fillRect(0, 0, w, h);
+});
+function makeMats(clip) {
+  const P = (color, o = {}) => new THREE.MeshPhysicalMaterial({ color, roughness: .7, clippingPlanes: clip, ...o });
+  const paper = paperTex();
+  return {
+    red: P(COL.red, { roughness: .8, sheen: 1, sheenRoughness: .45, sheenColor: new THREE.Color('#ffb3a6') }),
+    fur: P(COL.fur, { roughness: 1, sheen: .6, sheenRoughness: .8, sheenColor: new THREE.Color('#ffffff') }),
+    skin: P(COL.skin, { roughness: .55 }),
+    nose: P(COL.nose, { roughness: .4 }),
+    cheek: P(COL.cheek, { roughness: .8 }),
+    ink: P(COL.ink, { roughness: .25, clearcoat: 1, clearcoatRoughness: .15 }),
+    belt: P(COL.belt, { roughness: .4, clearcoat: .6 }),
+    gold: P(COL.gold, { roughness: .28, metalness: .55 }),
+    green: P(COL.green, { roughness: .85, sheen: .8, sheenColor: new THREE.Color('#c6f5d2') }),
+    sack: P(COL.sack, { roughness: .95, sheen: .4, sheenColor: new THREE.Color('#f6dcc0') }),
+    sackD: P(COL.sackD, { roughness: .95 }),
+    mouth: P(COL.mouth, { roughness: .5 }),
+    paper: P('#ffffff', { map: paper, roughness: .9, side: THREE.DoubleSide }), paperTex: paper,
+    roll: P('#ecdfc0', { roughness: .8 }),
+    brick: P('#ffffff', { map: brickTex, roughness: .9 }),
+    hole: P('#3b2d29', { roughness: 1 }),
+  };
+}
+function makeGift(size, box, rib, clip) {
+  const g = new THREE.Group();
+  const mb = new THREE.MeshPhysicalMaterial({ color: box, roughness: .45, clearcoat: .7, clearcoatRoughness: .3, clippingPlanes: clip });
+  const mr = new THREE.MeshPhysicalMaterial({ color: rib, roughness: .35, sheen: .7, sheenColor: new THREE.Color('#ffffff'), clippingPlanes: clip });
+  g.add(new THREE.Mesh(new RoundedBoxGeometry(size, size * .9, size, 3, size * .09), mb));
+  const r1 = new THREE.Mesh(new RoundedBoxGeometry(size * 1.03, size * .93, size * .2, 2, size * .04), mr); g.add(r1);
+  const r2 = r1.clone(); r2.rotation.y = Math.PI / 2; g.add(r2);
+  const bow = new THREE.TorusGeometry(size * .15, size * .055, 10, 24);
+  for (const s of [-1, 1]) { const b = new THREE.Mesh(bow, mr); b.position.set(s * size * .14, size * .56, 0); b.rotation.z = s * -.7; g.add(b); }
+  const knot = new THREE.Mesh(new THREE.SphereGeometry(size * .08, 16, 12), mr); knot.position.y = size * .47; g.add(knot);
+  g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  return g;
+}
+const starGeo = (() => {
+  const s = new THREE.Shape();
+  for (let j = 0; j < 10; j++) { const r = j % 2 ? .035 : .08, a = j * Math.PI / 5 + Math.PI / 2; j ? s.lineTo(Math.cos(a) * r, Math.sin(a) * r) : s.moveTo(Math.cos(a) * r, Math.sin(a) * r); }
+  const g = new THREE.ExtrudeGeometry(s, { depth: .03, bevelEnabled: true, bevelThickness: .012, bevelSize: .012, bevelSegments: 2 }); g.center(); return g;
+})();
+
+// ---------- the rig ----------
+// Santa is built from primitives and faces +Z with his feet at y = 0. Every pose value maps onto a joint rotation.
+const HAT_REST = [-.05, -.35, -.55, -.7];
+function buildRig(clip) {
+  const M = makeMats(clip);
+  const sph = (r, m, sx = 1, sy = 1, sz = 1) => { const o = new THREE.Mesh(new THREE.SphereGeometry(r, 32, 24), m); o.scale.set(sx, sy, sz); return o; };
+  const cap = (r, l, m) => new THREE.Mesh(new THREE.CapsuleGeometry(r, l, 8, 20), m);
+  const tor = (R, r, m) => new THREE.Mesh(new THREE.TorusGeometry(R, r, 14, 44), m);
+  const at = (o, x, y, z, parent) => { o.position.set(x, y, z); parent.add(o); return o; };
+  const flat = o => { o.rotation.x = Math.PI / 2; return o; };
+
+  const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
+  const pelvis = at(new THREE.Group(), 0, .5, 0, body);
+  const legs = [1, -1].map(s => {
+    const g = at(new THREE.Group(), s * .17, 0, 0, pelvis);
+    at(cap(.1, .22, M.red), 0, -.2, 0, g);
+    at(flat(tor(.1, .042, M.fur)), 0, -.31, 0, g);
+    at(sph(.13, M.ink, 1, .72, 1.4), 0, -.42, .05, g);
+    return g;
+  });
+  const torso = at(new THREE.Group(), 0, .02, 0, pelvis);
+  at(sph(.46, M.red, .95, 1.02, .9), 0, .36, 0, torso);
+  at(flat(tor(.34, .075, M.fur)), 0, .07, 0, torso).scale.set(1, .94, 1);
+  at(flat(tor(.44, .055, M.belt)), 0, .33, 0, torso).scale.set(1, .95, 1);
+  at(new THREE.Mesh(new RoundedBoxGeometry(.19, .15, .05, 2, .02), M.gold), 0, .33, .485, torso);
+  at(new THREE.Mesh(new THREE.BoxGeometry(.1, .07, .03), M.belt), 0, .33, .51, torso);
+  at(sph(.05, M.fur), 0, .5, .4, torso); at(sph(.05, M.fur), 0, .64, .34, torso);
+  at(flat(tor(.2, .085, M.fur)), 0, .78, 0, torso);
+  const arms = [1, -1].map(s => {
+    const g = at(new THREE.Group(), s * .45, .62, 0, torso);
+    at(cap(.085, .24, M.red), 0, -.17, 0, g);
+    at(flat(tor(.085, .045, M.fur)), 0, -.33, 0, g);
+    at(sph(.105, M.green, 1, 1.1, 1), 0, -.43, 0, g);
+    at(sph(.045, M.green), -s * .075, -.39, .05, g);
+    const hand = at(new THREE.Group(), 0, -.47, 0, g);
+    return { g, hand };
+  });
+  const headG = at(new THREE.Group(), 0, .8, 0, torso);
+  at(sph(.3, M.skin), 0, .24, 0, headG);
+  for (const [x, y, z, r] of [[0, .04, .17, .19], [-.14, .08, .14, .16], [.14, .08, .14, .16], [-.22, .18, .06, .13], [.22, .18, .06, .13],
+    [0, -.08, .12, .14], [-.09, -.04, .12, .13], [.09, -.04, .12, .13]]) at(sph(r, M.fur), x, y, z, headG);
+  for (const s of [-1, 1]) at(sph(.085, M.fur, 1.35, .7, .8), s * .085, .17, .3, headG).rotation.z = s * .35;
+  at(sph(.07, M.nose), 0, .25, .31, headG);
+  for (const s of [-1, 1]) at(sph(.06, M.cheek, 1, .8, .45), s * .16, .22, .25, headG);
+  const mouth = at(sph(.06, M.mouth, 1, 1, .5), 0, .09, .37, headG);
+  const arcGeo = new THREE.TorusGeometry(.035, .012, 6, 14, Math.PI);
+  const eyes = [-1, 1].map(s => {
+    const g = at(new THREE.Group(), s * .1, .34, .265, headG); g.rotation.y = s * .35;
+    const open = sph(.038, M.ink, 1, 1.35, .6); g.add(open);
+    const happy = at(new THREE.Mesh(arcGeo, M.ink), 0, -.012, 0, g);
+    const closed = at(new THREE.Mesh(arcGeo, M.ink), 0, .012, 0, g); closed.rotation.z = Math.PI;
+    const x = new THREE.Group(); for (const r of [.8, -.8]) { const b = cap(.011, .06, M.ink); b.rotation.z = r; x.add(b); } g.add(x);
+    return { g, open, happy, closed, x };
+  });
+  for (const s of [-1, 1]) at(cap(.022, .07, M.fur), s * .11, .43, .22, headG).rotation.z = Math.PI / 2 + s * .2;
+  const hat = at(new THREE.Group(), 0, .44, -.02, headG); hat.rotation.x = -.12;
+  at(flat(tor(.27, .08, M.fur)), 0, 0, 0, hat);
+  const radii = [.26, .2, .14, .09, .05], hs = .17, segs = [];
+  let par = hat;
+  for (let i = 0; i < 4; i++) {
+    const g = at(new THREE.Group(), 0, i ? hs : .02, 0, par);
+    const cyl = new THREE.Mesh(new THREE.CylinderGeometry(radii[i + 1], radii[i], hs + .01, 28), M.red); cyl.position.y = hs / 2; g.add(cyl);
+    at(sph(radii[i + 1], M.red), 0, hs, 0, g); segs.push(g); par = g;
+  }
+  at(sph(.095, M.fur), 0, hs + .05, 0, par);
+  const headTop = at(new THREE.Object3D(), 0, .9, 0, headG);
+  const stars = at(new THREE.Group(), 0, .78, 0, headG);
+  const starMat = new THREE.MeshPhysicalMaterial({ color: COL.gold, roughness: .3, metalness: .4, emissive: '#f5c85f', emissiveIntensity: .25 });
+  for (let i = 0; i < 4; i++) { const m = new THREE.Mesh(starGeo, starMat); const a = i * TAU / 4; m.position.set(Math.cos(a) * .4, 0, Math.sin(a) * .4); stars.add(m); }
+  const sack = at(new THREE.Group(), .12, .7, -.42, torso); sack.rotation.z = -.15;
+  at(sph(.36, M.sack, 1, 1.05, .9), 0, 0, 0, sack); at(sph(.1, M.sackD, 1.25, .7, 1.25), 0, .37, 0, sack); at(sph(.075, M.sackD), 0, .46, 0, sack);
+  const holdSpot = at(new THREE.Group(), 0, .5, .62, torso);
+  const demoGift = makeGift(.42, COL.green, COL.gold, clip); holdSpot.add(demoGift);
+  const scroll = at(new THREE.Group(), 0, .52, .6, torso); scroll.rotation.x = .15;
+  const pg = new THREE.PlaneGeometry(.44, 1); pg.translate(0, -.5, 0);
+  const paper = new THREE.Mesh(pg, M.paper); scroll.add(paper);
+  const rollT = new THREE.Mesh(new THREE.CylinderGeometry(.045, .045, .52, 16), M.roll); rollT.rotation.z = Math.PI / 2; scroll.add(rollT);
+  const rollB = rollT.clone(); scroll.add(rollB);
+  const present = makeGift(.22, COL.blue, '#ffffff', clip); at(present, 0, -.1, 0, arms[1].hand);
+  const bell = new THREE.Group(); at(bell, 0, -.02, 0, arms[1].hand);
+  const lathe = new THREE.LatheGeometry([[0, .0], [.03, -.01], [.05, -.06], [.07, -.14], [.1, -.19], [.1, -.2]].map(([x, y]) => new THREE.Vector2(x, y)), 28);
+  bell.add(new THREE.Mesh(lathe, new THREE.MeshPhysicalMaterial({ color: COL.gold, roughness: .25, metalness: .6, side: THREE.DoubleSide, clippingPlanes: clip })));
+  at(sph(.03, M.gold), 0, -.2, 0, bell);
+  // The chimney clips only at the floor. Santa's materials also clip at the rim.
+  const CM = makeMats([clip[0]]);
+  const chim = at(new THREE.Group(), 0, -1.15, 0, root);
+  const cb = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1, 1.1), [CM.brick, CM.brick, CM.hole, CM.hole, CM.brick, CM.brick]); cb.position.y = .5; chim.add(cb);
+  at(new THREE.Mesh(new RoundedBoxGeometry(1.3, .16, 1.3, 3, .06), CM.fur), 0, 1.02, 0, chim);
+  const hole = at(new THREE.Mesh(new THREE.PlaneGeometry(.94, .94), CM.hole), 0, 1.104, 0, chim); hole.rotation.x = -Math.PI / 2;
+  root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  const blob = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.5), new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false }));
+  blob.rotation.x = -Math.PI / 2; blob.position.y = .004; root.add(blob);
+  return { root, body, pelvis, legs, torso, arms, headG, eyes, mouth, segs, headTop, stars, sack, holdSpot, demoGift, scroll, paper, rollB,
+    present, bell, chim, blob, M, clipChim: clip[1] };
+}
+
+// ---------- continuous body ----------
+// The body is one signed distance field: torso, legs, arms, head, beard and hat are blended with smooth unions,
+// so there are no joints or seams. The rig above still animates; its group matrices feed the shader every frame.
+const glc = hex => { const c = new THREE.Color(hex); return `vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)})`; };
+const SDF_VERT = `
+varying vec3 vWorld; varying vec2 vUv;
+void main() { vec4 w = modelMatrix * vec4(position, 1.); vWorld = w.xyz; vUv = uv; gl_Position = projectionMatrix * viewMatrix * w; }`;
+const SDF_COMMON = `
+uniform mat4 uTorso; uniform mat4 uHead; uniform mat4 uHat[5]; uniform mat4 uArm[2]; uniform mat4 uLeg[2];
+uniform float uClipY; uniform vec3 uSun; uniform mat4 uVP; uniform vec4 uBnd;
+varying vec3 vWorld; varying vec2 vUv;
+#define RED ${glc(COL.red)}
+#define FUR ${glc('#f7f8fb')}
+#define SKIN ${glc(COL.skin)}
+#define CHEEK ${glc('#f6a294')}
+#define NOSE ${glc(COL.nose)}
+#define INK ${glc(COL.ink)}
+#define BELT ${glc(COL.belt)}
+#define GREEN ${glc(COL.green)}
+float smin(float a, float b, float k) { float h = clamp(.5 + .5 * (b - a) / k, 0., 1.); return mix(b, a, h) - k * h * (1. - h); }
+vec4 U(vec4 a, vec4 b, float k) { float h = clamp(.5 + .5 * (b.x - a.x) / k, 0., 1.); return vec4(mix(b.x, a.x, h) - k * h * (1. - h), mix(b.yzw, a.yzw, h)); }
+float sdEll(vec3 p, vec3 r) { float k0 = length(p / r); float k1 = length(p / (r * r)); return k0 * (k0 - 1.) / max(k1, 1e-5); }
+float sdCap(vec3 p, vec3 a, vec3 b, float r) { vec3 pa = p - a, ba = b - a; float h = clamp(dot(pa, ba) / dot(ba, ba), 0., 1.); return length(pa - ba * h) - r; }
+float sdTor(vec3 p, float R, float r) { return length(vec2(length(p.xz) - R, p.y)) - r; }
+float sdRC(vec3 p, float r1, float r2, float h) {
+  vec2 q = vec2(length(p.xz), p.y); float b = (r1 - r2) / h; float a = sqrt(1. - b * b); float k = dot(q, vec2(-b, a));
+  if (k < 0.) return length(q) - r1; if (k > a * h) return length(q - vec2(0., h)) - r2; return dot(q, vec2(a, b)) - r1;
+}
+vec3 tl(mat4 m, vec3 p) { return (m * vec4(p, 1.)).xyz; }
+vec4 santa(vec3 p) {
+  vec3 q = tl(uTorso, p);
+  // Cheap bound: far from the body, return the distance to a sphere around it.
+  float bnd = length(q - vec3(0., .75, 0.)) - 1.75;
+  if (bnd > .3) return vec4(bnd, RED);
+  vec4 d = vec4(sdEll(q - vec3(0., .36, 0.), vec3(.437, .469, .414)), RED);
+  d = U(d, vec4(sdTor(q - vec3(0., .07, 0.), .34, .075), FUR), .025);
+  d = U(d, vec4(sdTor((q - vec3(0., .33, 0.)) * vec3(1., 1., 1.05), .44, .055), BELT), .012);
+  d = U(d, vec4(sdTor(q - vec3(0., .78, 0.), .2, .085), FUR), .035);
+  for (int i = 0; i < 2; i++) {
+    vec3 l = tl(uLeg[i], p);
+    vec4 g = vec4(sdCap(l, vec3(0., .06, 0.), vec3(0., -.31, 0.), .1), RED);
+    g = U(g, vec4(sdTor(l - vec3(0., -.31, 0.), .1, .042), FUR), .02);
+    g = U(g, vec4(sdEll(l - vec3(0., -.42, .05), vec3(.13, .094, .182)), INK), .035);
+    d = U(d, g, .08);
+    vec3 a = tl(uArm[i], p); float s = i == 0 ? 1. : -1.;
+    vec4 m = vec4(sdEll(a - vec3(0., -.43, 0.), vec3(.105, .1155, .105)), GREEN);
+    m = U(m, vec4(length(a - vec3(-s * .075, -.39, .05)) - .045, GREEN), .03);
+    vec4 r = vec4(sdCap(a, vec3(0., .05, 0.), vec3(0., -.3, 0.), .085), RED);
+    r = U(r, vec4(sdTor(a - vec3(0., -.33, 0.), .085, .045), FUR), .02);
+    r = U(r, m, .03);
+    d = U(d, r, .09);
+  }
+  vec3 h = tl(uHead, p);
+  float ch = min(length(h - vec3(.16, .22, .25)), length(h - vec3(-.16, .22, .25)));
+  vec4 hd = vec4(length(h - vec3(0., .24, 0.)) - .3, mix(SKIN, CHEEK, smoothstep(.1, .02, ch)));
+  float bd = length(h - vec3(0., .04, .17)) - .19;
+  bd = smin(bd, length(h - vec3(-.14, .08, .14)) - .16, .05);
+  bd = smin(bd, length(h - vec3(.14, .08, .14)) - .16, .05);
+  bd = smin(bd, length(h - vec3(-.22, .18, .06)) - .13, .05);
+  bd = smin(bd, length(h - vec3(.22, .18, .06)) - .13, .05);
+  bd = smin(bd, length(h - vec3(0., -.08, .12)) - .14, .05);
+  bd = smin(bd, length(h - vec3(-.09, -.04, .12)) - .13, .05);
+  bd = smin(bd, length(h - vec3(.09, -.04, .12)) - .13, .05);
+  hd = U(hd, vec4(bd, FUR), .035);
+  float mu = min(sdEll(h - vec3(.085, .17, .3), vec3(.115, .06, .068)), sdEll(h - vec3(-.085, .17, .3), vec3(.115, .06, .068)));
+  hd = U(hd, vec4(mu, FUR), .02);
+  hd = U(hd, vec4(length(h - vec3(0., .25, .31)) - .07, NOSE), .015);
+  vec4 hat = vec4(sdTor(tl(uHat[0], p), .27, .08), FUR);
+  float cone = sdRC(tl(uHat[1], p), .26, .2, .17);
+  cone = smin(cone, sdRC(tl(uHat[2], p), .2, .14, .17), .035);
+  cone = smin(cone, sdRC(tl(uHat[3], p), .14, .09, .17), .035);
+  cone = smin(cone, sdRC(tl(uHat[4], p), .09, .05, .17), .035);
+  hat = U(hat, vec4(cone, RED), .02);
+  hat = U(hat, vec4(length(tl(uHat[4], p) - vec3(0., .22, 0.)) - .095, FUR), .025);
+  hd = U(hd, hat, .025);
+  return U(d, hd, .06);
+}
+// Shadow rays see the body cut at the floor and at the chimney rim.
+float clipped(vec3 p) { return max(santa(p).x, max(uClipY - p.y, -p.y)); }
+// Entry and exit distances of a ray through the sphere that bounds the body. x > y means a miss.
+vec2 hitBound(vec3 ro, vec3 rd) {
+  vec3 oc = ro - uBnd.xyz; float b = dot(oc, rd), c = dot(oc, oc) - uBnd.w * uBnd.w, h = b * b - c;
+  if (h < 0.) return vec2(1., -1.);
+  h = sqrt(h); return vec2(-b - h, -b + h);
+}
+float softShadow(vec3 ro, vec3 rd) {
+  // Rays that miss the bounding sphere are fully lit, which is most of the ground under the decal.
+  vec2 bt = hitBound(ro, rd);
+  if (bt.x > bt.y || bt.y < 0.) return 1.;
+  float res = 1., t = max(.03, bt.x), tEnd = min(4.5, bt.y);
+  for (int i = 0; i < 26; i++) { float hh = clipped(ro + rd * t); res = min(res, 9. * hh / t); t += clamp(hh, .02, .45); if (res < .003 || t > tEnd) break; }
+  return clamp(res, 0., 1.);
+}`;
+const SDF_BODY = `
+vec3 nrm(vec3 p) {
+  const vec2 e = vec2(.0015, -.0015);
+  return normalize(e.xyy * santa(p + e.xyy).x + e.yyx * santa(p + e.yyx).x + e.yxy * santa(p + e.yxy).x + e.xxx * santa(p + e.xxx).x);
+}
+float occ(vec3 p, vec3 n) { float o = 0., s = 1.; for (int i = 1; i <= 4; i++) { float hh = .035 * float(i); o += (hh - santa(p + n * hh).x) * s; s *= .7; } return clamp(1. - 2.2 * o, 0., 1.); }
+void main() {
+  vec3 rd = normalize(vWorld - cameraPosition); vec4 hh = vec4(1.); bool hit = false;
+  // March only the stretch of the ray inside the bounding sphere.
+  vec2 bt = hitBound(vWorld, rd);
+  if (bt.x > bt.y || bt.y < 0.) discard;
+  float t = max(0., bt.x); vec3 p = vWorld + rd * t;
+  for (int i = 0; i < 80; i++) { hh = santa(p); if (hh.x < .001) { hit = true; break; } p += rd * hh.x * .85; t += hh.x * .85; if (t > bt.y) break; }
+  if (!hit || p.y < uClipY || p.y < -.01) discard;
+  vec3 n = nrm(p), L = normalize(uSun), V = -rd, col = hh.yzw;
+  float ao = occ(p, n), sh = softShadow(p + n * .01, L);
+  float wrap = clamp((dot(n, L) + .4) / 1.4, 0., 1.);
+  vec3 amb = mix(vec3(.6, .67, .8), vec3(1.), .5 + .5 * n.y) * .58;
+  float lum = dot(col, vec3(.3, .59, .11)), gloss = 1. - smoothstep(.01, .06, lum);
+  vec3 H = normalize(L + V);
+  float spec = pow(clamp(dot(n, H), 0., 1.), mix(18., 90., gloss)) * mix(.05, .7, gloss);
+  float fres = pow(1. - clamp(dot(n, V), 0., 1.), 3.);
+  vec3 c = col * (amb * ao + vec3(1., .96, .9) * 1.2 * wrap * sh) + spec * sh + fres * .2 * mix(col, vec3(1.), .6) * ao;
+  vec4 clip = uVP * vec4(p, 1.); gl_FragDepth = clip.z / clip.w * .5 + .5;
+  gl_FragColor = vec4(c, 1.);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`;
+const SDF_DECAL = `
+void main() {
+  vec2 c = vUv * 2. - 1.; float edge = 1. - smoothstep(.55, 1., length(c));
+  if (edge <= 0.) discard;
+  float a = (1. - softShadow(vWorld, normalize(uSun))) * .42 * edge;
+  if (a < .004) discard;
+  gl_FragColor = vec4(.2, .28, .45, a);
+  #include <colorspace_fragment>
+}`;
+const _bc = new THREE.Vector3();
+function attachSdf(R, sunDir, withDecal) {
+  const M = R.M, hide = new Set([M.red, M.skin, M.nose, M.cheek, M.green]);
+  R.root.traverse(o => {
+    if (!o.isMesh) return;
+    const ty = o.geometry.type, r = o.geometry.parameters && o.geometry.parameters.radius;
+    if (hide.has(o.material) || (o.material === M.fur && (ty === 'TorusGeometry' || (ty === 'SphereGeometry' && r !== .05)))
+      || (o.material === M.belt && ty === 'TorusGeometry') || (o.material === M.ink && ty === 'SphereGeometry' && r === .13)) { o.visible = false; o.castShadow = false; }
+    // Face and suit details sit on the body, whose shadow comes from the distance field, so they skip the shadow pass.
+    else if ([M.ink, M.fur, M.gold, M.belt, M.mouth].includes(o.material)) o.castShadow = false;
+  });
+  const m4 = () => new THREE.Matrix4();
+  const U = { uTorso: { value: m4() }, uHead: { value: m4() }, uHat: { value: [m4(), m4(), m4(), m4(), m4()] }, uArm: { value: [m4(), m4()] },
+    uLeg: { value: [m4(), m4()] }, uClipY: { value: -100 }, uSun: { value: sunDir }, uVP: { value: m4() }, uBnd: { value: new THREE.Vector4() } };
+  const box = new THREE.Mesh(new THREE.BoxGeometry(2.8, 3.3, 2.6).translate(0, 1.3, 0),
+    new THREE.ShaderMaterial({ uniforms: U, vertexShader: SDF_VERT, fragmentShader: SDF_COMMON + SDF_BODY }));
+  box.frustumCulled = false;
+  box.onBeforeRender = (r, s, cam) => U.uVP.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+  R.body.add(box);
+  if (withDecal) {
+    const decal = new THREE.Mesh(new THREE.PlaneGeometry(8, 8),
+      new THREE.ShaderMaterial({ uniforms: U, vertexShader: SDF_VERT, fragmentShader: SDF_COMMON + SDF_DECAL, transparent: true, depthWrite: false }));
+    decal.rotation.x = -Math.PI / 2; decal.position.y = .006; R.root.add(decal); R.decal = decal;
+  }
+  const hat = R.segs[0].parent;
+  R.sdf = {
+    update() {
+      R.root.updateMatrixWorld(true);
+      U.uTorso.value.copy(R.torso.matrixWorld).invert(); U.uHead.value.copy(R.headG.matrixWorld).invert();
+      U.uHat.value[0].copy(hat.matrixWorld).invert();
+      for (let i = 0; i < 4; i++) U.uHat.value[i + 1].copy(R.segs[i].matrixWorld).invert();
+      for (let i = 0; i < 2; i++) { U.uArm.value[i].copy(R.arms[i].g.matrixWorld).invert(); U.uLeg.value[i].copy(R.legs[i].matrixWorld).invert(); }
+      // The shadow falls away from the sun in world space, so undo the body's yaw.
+      if (R.decal) { const a = -R.root.rotation.y, ox = -sunDir.x * 2.4, oz = -sunDir.z * 2.4; R.decal.position.set(ox * Math.cos(a) + oz * Math.sin(a), .006, -ox * Math.sin(a) + oz * Math.cos(a)); }
+      const bc = _bc.set(0, .75, 0).applyMatrix4(R.torso.matrixWorld);
+      U.uBnd.value.set(bc.x, bc.y, bc.z, 2.05 * R.torso.matrixWorld.getMaxScaleOnAxis());
+      U.uClipY.value = R.chim.visible ? R.root.position.y + R.chim.position.y + 1.106 : -100;
+    },
+  };
+}
+
+// ---------- poses ----------
+const NUM = ['y', 'pitch', 'roll', 'sx', 'sy', 'head', 'headYaw', 'armLX', 'armLZ', 'armRX', 'armRZ', 'legL', 'legR', 'eyes', 'happy', 'dizzy',
+  'look', 'mouth', 'sit', 'list', 'present', 'bell', 'sack', 'chimney', 'rumble', 'sq', 'zz', 'stars', 'bubbleE', 'demoGift', 'hatX', 'hatZ'];
+function makePose() {
+  return { y: 0, pitch: 0, roll: 0, sx: 1, sy: 1, head: 0, headYaw: 0, armLX: 0, armLZ: .45, armRX: 0, armRZ: .45, legL: 0, legR: 0,
+    eyes: 1, happy: 0, dizzy: 0, look: 0, mouth: 0, sit: 0, list: 0, present: 0, bell: 0, sack: 1, chimney: 0, rumble: 0, zz: 0, stars: 0,
+    bubble: null, bubbleE: 0, demoGift: 0, hatX: 0, hatZ: 0, pomX: 0, pomZ: 0, sq: 0 };
+}
+function blendPose(P, Q, w) {
+  for (const k of NUM) P[k] = lerp(P[k], Q[k], w);
+  if (Q.bubble && w > .5) P.bubble = Q.bubble;
+}
+const arms = (P, x, z, e) => { P.armLX = lerp(P.armLX, x, e); P.armRX = lerp(P.armRX, x, e); P.armLZ = lerp(P.armLZ, z, e); P.armRZ = lerp(P.armRZ, z, e); };
+function applyWalk(P, ph, amt) {
+  const s = Math.sin(ph);
+  P.legL += s * .6 * amt; P.legR -= s * .6 * amt; P.armLX -= s * .55 * amt; P.armRX += s * .55 * amt;
+  P.y += Math.abs(Math.cos(ph)) * .06 * amt; P.pitch += .1 * amt; P.roll += s * .05 * amt; P.head += Math.sin(ph * 2) * .03 * amt;
+}
+function applyHold(P, e = 1) { arms(P, -1.3, -.15, e); }
+function applyRest(P, t) {
+  P.sit = 1; P.head = .35; P.eyes = 0; P.zz = 1; P.armLX = P.armRX = -.3; P.armLZ = P.armRZ = .55;
+  const b = Math.sin(t * 1.6); P.sx *= 1 + .03 * b; P.sy *= 1 - .025 * b; P.head += .03 * b;
+}
+function applyClip(P, name, p) {
+  let e;
+  switch (name) {
+    case 'strut': applyWalk(P, p * TAU * 2.5, 1); break;
+    case 'ho': {
+      e = env(p, 0, .12, .8, 1);
+      const b = Math.abs(Math.sin(p * 3 * Math.PI)) * e;
+      P.y += b * .16; P.sy *= 1 - .06 * b; P.sx *= 1 + .06 * b;
+      arms(P, -.3, 2.5, e); P.head -= .15 * e;
+      P.mouth = e; P.happy = e; P.bubble = e > .2 ? 'HO HO HO!' : null; P.bubbleE = e; break;
+    }
+    case 'list':
+      e = env(p, 0, .15, .85, 1); arms(P, -1.25, -.05, e); P.list = e * .5; P.head = .25 * e; P.look = e; break;
+    case 'load':
+      e = env(p, 0, .1, .9, 1); arms(P, -1.25, -.05, e);
+      P.list = e * (.3 + 1.1 * ease(clamp((p - .1) / .6, 0, 1)));
+      P.head = (.25 + .08 * Math.sin(p * 14)) * e; P.look = e; break;
+    case 'throw': {
+      let a;
+      if (p < .35) a = lerp(0, -3.4, ease(p / .35));
+      else if (p < .55) a = lerp(-3.4, -1, ease((p - .35) / .2));
+      else a = lerp(-1, 0, ease((p - .55) / .45));
+      P.armRX = a; P.armRZ = lerp(P.armRZ, .2, env(p, 0, .2, .7, 1));
+      P.pitch += p < .35 ? -.1 * ease(p / .35) : .14 * env(p, .35, .5, .6, 1);
+      P.present = p < .47 ? 1 : 0; break;
+    }
+    case 'carry': e = env(p, 0, .15, .85, 1); applyHold(P, e); P.demoGift = e; break;
+    case 'chimney': {
+      P.chimney = kf(p, CH.rise); P.rumble = p > .68 && p < .78 ? 1 : 0;
+      P.y += kf(p, CH.y); P.sq = kf(p, CH.sq);
+      const ax = kf(p, CH.armX), az = kf(p, CH.armZ), lg = kf(p, CH.leg);
+      P.armLX = P.armRX = ax; P.armLZ = az; P.armRZ = az + (p > .36 && p < .5 ? Math.sin((p - .36) * 90) * .4 : 0);
+      P.legL = lg; P.legR = lg * .8;
+      if (p > .32 && p < .46) P.roll += Math.sin((p - .32) * 70) * .09 * (1 - (p - .32) / .14);
+      P.head = kf(p, CH.head);
+      P.happy = (p > .33 && p < .52) || (p > .8 && p < .99) ? 1 : 0; P.mouth = p > .77 && p < .9 ? 1 : 0;
+      break;
+    }
+    case 'bell':
+      e = env(p, 0, .12, .85, 1);
+      P.armRX = lerp(P.armRX, -2.3, e) + Math.sin(p * 40) * .25 * e; P.armRZ = lerp(P.armRZ, .25, e);
+      P.bell = e; P.happy = e; P.mouth = .5 * e; break;
+    case 'jiggle': {
+      const w = Math.sin(p * Math.PI * 9) * (1 - p);
+      P.sx *= 1 + .1 * w; P.sy *= 1 - .08 * w; P.happy = 1 - p; P.mouth = .4 * (1 - p); P.hatZ += w * .5; P.roll += w * .04; break;
+    }
+    case 'burst':
+      P.sack = p < .08 ? 1 : p > .9 ? backOut((p - .9) / .1, 2) : 0;
+      P.sit = env(p, .06, .16, .82, .95); P.stars = env(p, .12, .2, .8, .92); P.dizzy = P.stars > .3 ? 1 : 0;
+      P.roll += Math.sin(p * 20) * .07 * P.stars; arms(P, -.35, 1.1, P.sit); break;
+  }
+}
+
+/* Chimney storyboard (2.6 s, p = 0 to 1)
+ *  .00  crouch               .12  jump, chimney rises under him (.15 to .33)
+ *  .32  lands on the rim     .36  waves from the rim
+ *  .50  small hop, then drops in feet first, arms last (.54 to .68)
+ *  .66  soot puff            .68  hidden, chimney rumbles
+ *  .78  pops out like a cork .80  chimney sinks (.80 to .93)
+ *  .97  lands on the floor
+ */
+const RIM = 1.12;
+const CH = {
+  rise: [[0, 0], [.15, 0], [.28, 1.06, easeOut], [.33, 1], [.8, 1], [.93, 0, easeIn]],
+  y: [[0, 0], [.12, 0], [.22, 1.75, easeOut], [.32, RIM, easeIn], [.5, RIM], [.54, RIM + .24, easeOut], [.68, -1.2, easeIn], [.78, -1.2],
+    [.86, 2.1, easeOut], [.97, 0, easeIn]],
+  sq: [[0, 0], [.1, -.17], [.14, .14], [.24, 0], [.5, 0], [.52, -.12], [.56, .1], [.62, .24], [.76, .24], [.8, .28], [.88, 0], [1, 0]],
+  armX: [[0, 0], [.12, -.3], [.3, -.3], [.36, -.2], [.5, -.2], [.56, -3.05], [.72, -3.05], [.8, -.3], [.92, -.3], [1, 0]],
+  armZ: [[0, .45], [.12, 1.6], [.3, 1.3], [.36, 2.6], [.5, 2.6], [.56, .25], [.72, .25], [.8, 2.6], [.92, 1.4], [1, .45]],
+  leg: [[0, 0], [.14, -.7], [.28, -.25], [.32, 0], [.52, 0], [.56, -.25], [.64, 0], [.8, -.6], [.92, -.15], [.97, 0]],
+  head: [[0, 0], [.1, .15], [.16, -.2], [.3, 0], [.5, 0], [.56, -.3], [.66, -.3], [.8, -.25], [.9, 0]],
+};
+function chimneyEvents(l, p) {
+  const at = q => { if (p >= q && !(l.ev || []).includes(q)) { (l.ev = l.ev || []).push(q); return true; } return false; };
+  const scr = y => toScreen(new V3(santa.x.x, y, santa.z.x));
+  if (at(.32)) { santa.squash.v -= 3; const [x, y] = scr(RIM); puff(x, y, 8, .7); haptic(8); SFX.land(500); }
+  if (at(.66)) {
+    const [x, y] = scr(1.15);
+    for (let i = 0; i < 16; i++) bits.push({ x: x + rand(-14, 14), y, vx: rand(-60, 60), vy: rand(-260, -120), g: -40, r: rand(2, 4.5), life: 1, dur: rand(.6, 1.1), c: i % 3 ? '#8b7d78' : '#fff' });
+    haptic(6); SFX.slide();
+  }
+  if (at(.78)) {
+    santa.squash.v += 2.2; const [x, y] = scr(1.15); puff(x, y, 14, 1.3);
+    for (let i = 0; i < 8; i++) bits.push({ x, y, vx: rand(-90, 90), vy: rand(-320, -180), g: 200, r: rand(2, 3.5), life: 1, dur: rand(.5, .8), c: '#8b7d78' });
+    haptic(12); SFX.pop();
+  }
+  if (at(.97)) { santa.squash.v -= 3.5; const [x, y] = scr(0); puff(x, y, 10, .8); haptic(10); SFX.land(700); }
+}
+function poseRig(R, P, t) {
+  R.body.position.y = P.y;
+  R.body.rotation.set(P.pitch - P.sit * .1, 0, P.roll);
+  R.body.scale.set(1 - P.sq * .5, 1 + P.sq, 1 - P.sq * .5);
+  R.pelvis.position.y = .5 - P.sit * .36;
+  R.legs[0].rotation.set(lerp(P.legL, -1.45, P.sit), 0, .12 * P.sit);
+  R.legs[1].rotation.set(lerp(P.legR, -1.45, P.sit), 0, -.12 * P.sit);
+  R.torso.scale.set(P.sx, P.sy, P.sx);
+  R.arms[0].g.rotation.set(P.armLX, 0, P.armLZ);
+  R.arms[1].g.rotation.set(P.armRX, 0, -P.armRZ);
+  R.headG.rotation.set(P.head, P.headYaw, 0);
+  for (let i = 0; i < 4; i++) { const k = .25 + i * .25; R.segs[i].rotation.set(HAT_REST[i] + P.hatX * k, 0, P.hatZ * k); }
+  R.segs[3].rotation.x += P.pomX; R.segs[3].rotation.z += P.pomZ;
+  for (const e of R.eyes) {
+    const mode = P.dizzy > .5 ? 'x' : P.happy > .5 ? 'happy' : P.eyes < .35 ? 'closed' : 'open';
+    e.open.visible = mode === 'open'; e.happy.visible = mode === 'happy'; e.closed.visible = mode === 'closed'; e.x.visible = mode === 'x';
+    e.open.scale.y = 1.35 * clamp(P.eyes, .1, 1); e.g.position.y = .34 - P.look * .025;
+  }
+  R.mouth.visible = P.mouth > .05; R.mouth.scale.y = Math.max(.05, P.mouth);
+  R.sack.scale.setScalar(Math.max(.001, P.sack)); R.sack.visible = P.sack > .01;
+  R.demoGift.visible = P.demoGift > .5;
+  R.scroll.visible = P.list > .01;
+  if (R.scroll.visible) { const h = .12 + P.list * 1.1; R.paper.scale.y = h; R.rollB.position.y = -h; R.M.paperTex.repeat.set(1, h / .32); }
+  R.present.visible = P.present > .5; R.bell.visible = P.bell > .3;
+  R.stars.visible = P.stars > .05; R.stars.rotation.y = t * 3; R.stars.scale.setScalar(clamp(P.stars, .001, 1));
+  R.chim.visible = P.chimney > .01; R.chim.position.y = -1.15 + P.chimney * 1.15;
+  const rb = P.rumble * Math.sin(t * 70) * .035; R.chim.scale.set(1 + rb, 1 - rb * .6, 1 - rb);
+  // Keeps only what is above the chimney rim, so Santa disappears into the opening.
+  R.clipChim.constant = R.chim.visible ? -(R.chim.position.y + 1.106) : 100;
+  R.blob.visible = !R.chim.visible; R.blob.scale.setScalar(1 - clamp(P.y, 0, 1) * .5 - P.sit * .1);
+}
+
+// ---------- scene ----------
+const lightUp = (scene, renderer) => {
+  scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), .04).texture;
+  scene.environmentIntensity = .32;
+  scene.add(new THREE.HemisphereLight('#e4ecff', '#aebcd8', .95));
+  const sun = new THREE.DirectionalLight('#ffe2bd', 3.3); scene.add(sun, sun.target); return sun;
+};
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.toneMapping = THREE.NeutralToneMapping; renderer.localClippingEnabled = true;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.domElement.id = 'stage'; renderer.domElement.className = 'layer'; renderer.domElement.setAttribute('aria-hidden', 'true');
+document.body.append(renderer.domElement);
+const scene = new THREE.Scene();
+const sun = lightUp(scene, renderer);
+sun.castShadow = true;
+// One fixed shadow map covers the town. Santa's own shadow comes from his distance field instead.
+sun.shadow.mapSize.set(4096, 4096);
+Object.assign(sun.shadow.camera, { left: -24, right: 24, top: 24, bottom: -24, near: 1, far: 90 });
+sun.shadow.bias = -.0006; sun.shadow.normalBias = .03;
+// Low side light from the left, so lamps, the tree and Santa throw long shadows across the plaza.
+const SUN_DIR = new V3(-.75, .62, .2).normalize();
+sun.position.copy(SUN_DIR).multiplyScalar(40).add(new V3(0, 0, -3)); sun.target.position.set(0, 0, -3);
+scene.fog = new THREE.Fog('#e6ecf5', 40, 95);
+const city = buildCity(scene, renderer);
+const floorClip = new THREE.Plane(new V3(0, 1, 0), 0);
+const rig = buildRig([floorClip, new THREE.Plane(new V3(0, 1, 0), 100)]);
+scene.add(rig.root);
+attachSdf(rig, SUN_DIR, true);
+
+const camera = new THREE.PerspectiveCamera(34, 1, .1, 300);
+const PITCH = 33 * Math.PI / 180, LOOK_Z = -1.5;
+let W = 0, H = 0, camDist = 18, DPR = 1, dprCap = 1.75;
+const snowCv = document.getElementById('snow'), nc = snowCv.getContext('2d');
+const fxCv = document.getElementById('fx'), fc = fxCv.getContext('2d');
+function resize() {
+  W = innerWidth; H = innerHeight; DPR = Math.min(dprCap, devicePixelRatio || 1);
+  renderer.setPixelRatio(DPR); renderer.setSize(W, H, false);
+  for (const cv of [snowCv, fxCv]) { cv.width = W * DPR; cv.height = H * DPR; }
+  camera.aspect = W / H; camera.updateProjectionMatrix();
+  camDist = H * .032 / (W < 640 ? .85 : 1);
+  city.setScale(H * DPR / (2 * Math.tan(17 * Math.PI / 180)));
+  if (composer) { composer.setPixelRatio(DPR); composer.setSize(W, H); }
+}
+// Tilt-shift: a two-pass blur that grows with distance from Santa's screen row, so the town reads as a miniature.
+const TILT = {
+  uniforms: { tDiffuse: { value: null }, uDir: { value: new THREE.Vector2() }, uFocus: { value: .55 }, uAmt: { value: 0 } },
+  vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+  fragmentShader: `uniform sampler2D tDiffuse; uniform vec2 uDir; uniform float uFocus, uAmt; varying vec2 vUv;
+    void main() {
+      float d = abs(vUv.y - uFocus), k = smoothstep(.12, .6, d) * uAmt;
+      // The band around Santa needs no blur, so it takes one sample instead of nine.
+      if (k < .001) gl_FragColor = texture2D(tDiffuse, vUv);
+      else {
+        vec4 c = vec4(0.); float wsum = 0.;
+        for (int i = -4; i <= 4; i++) { float w = exp(-float(i * i) / 8.); c += texture2D(tDiffuse, vUv + uDir * float(i) * k) * w; wsum += w; }
+        gl_FragColor = c / wsum;
+      }
+      // The last pass draws to the screen, where three.js fills these in. That replaces a separate output pass.
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }`,
+};
+let composer = null;
+const tiltH = new ShaderPass(TILT), tiltV = new ShaderPass(TILT);
+composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { samples: 4, type: THREE.HalfFloatType }));
+composer.addPass(new RenderPass(scene, camera)); composer.addPass(tiltH); composer.addPass(tiltV);
+resize(); addEventListener('resize', resize);
+function placeCamera(ox, oy) {
+  camera.position.set(ox, Math.sin(PITCH) * camDist + oy, LOOK_Z + Math.cos(PITCH) * camDist);
+  camera.lookAt(ox * .6, 0, LOOK_Z); camera.updateMatrixWorld();
+}
+placeCamera(0, 0);
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), groundPlane = new THREE.Plane(new V3(0, 1, 0), 0);
+function floorAt(x, y, out) { ndc.set(x / W * 2 - 1, -(y / H) * 2 + 1); ray.setFromCamera(ndc, camera); return ray.ray.intersectPlane(groundPlane, out); }
+const _p = new V3();
+function toScreen(v) { _p.copy(v).project(camera); return [(_p.x + 1) / 2 * W, (1 - _p.y) / 2 * H]; }
+const worldOf = o => o.getWorldPosition(new V3());
+
+// Thumbnails come from a second, small renderer with its own copy of the rig.
+const tR = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+tR.setPixelRatio(1); tR.setSize(128, 128, false); tR.toneMapping = THREE.NeutralToneMapping; tR.localClippingEnabled = true;
+const tScene = new THREE.Scene();
+lightUp(tScene, tR).position.set(-3, 8, 6);
+const tRig = buildRig([new THREE.Plane(new V3(0, 1, 0), 0), new THREE.Plane(new V3(0, 1, 0), 100)]);
+tRig.root.rotation.y = .45; tScene.add(tRig.root);
+attachSdf(tRig, new V3(-3, 8, 6).normalize(), false);
+const tCam = new THREE.PerspectiveCamera(26, 1, .1, 50); tCam.position.set(0, 2.3, 6.3); tCam.lookAt(0, .92, 0);
+function renderThumb(ctx, P, t, size, dy = 0) {
+  tCam.position.set(0, 2.3 + dy, 6.3 + dy * .6); tCam.lookAt(0, .92 + dy, 0);
+  poseRig(tRig, P, t); tRig.sdf.update(); tR.render(tScene, tCam); ctx.clearRect(0, 0, size, size); ctx.drawImage(tR.domElement, 0, 0, size, size); }
+
+// ---------- world state ----------
+const pointer = { x: 0, y: 0, has: false, inside: false, down: false, touch: false, vx: 0, vy: 0, t: 0 };
+const santa = { x: sv(0), z: sv(0), yaw: sv(0), pitch: sv(), roll: sv(), hatX: sv(), hatZ: sv(), pomX: sv(), pomZ: sv(), squash: sv(),
+  belly: sv(), restW: sv(), hop: sv(), holdW: sv(), phase: 0, stepIdx: 0, stillT: 0, pressed: false, wasResting: false };
+const cam = { x: sv(), y: sv(), px: sv(), py: sv() }, dot = sv(1), dotA = sv(0);
+const target = new V3();
+function makeBody(size, box, rib) {
+  const outer = new THREE.Group(), inner = new THREE.Group();
+  inner.add(makeGift(size, box, rib, [floorClip])); inner.position.y = size * .45; outer.add(inner); scene.add(outer);
+  // Contact shadow that stays on the floor, so boxes outside the sun's shadow area still sit on the ground.
+  const blob = new THREE.Mesh(new THREE.PlaneGeometry(size * 2.4, size * 2.4), new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false }));
+  blob.rotation.x = -Math.PI / 2; outer.add(blob);
+  return { outer, inner, blob, size, half: size * .45, pos: new V3(), vel: new V3(), w: new V3(), sq: sv(), hov: sv(), grounded: true };
+}
+const gift = makeBody(.46, COL.green, COL.gold);
+gift.state = 'ground'; gift.hx = sv(); gift.hy = sv(); gift.hz = sv();
+if (!floorAt(W * .68, H * .64, gift.pos)) gift.pos.set(3, 0, 1);
+const presents = [], bits = [], ripples = [];
+// One pre-drawn flake with its soft drop shadow. Drawing it as an image is cheaper than two path fills per flake.
+const FLAKE = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
+  x.fillStyle = 'rgba(80,110,160,.22)'; x.beginPath(); x.arc(32, 32 + 7 / 3, 11.5, 0, TAU); x.fill();
+  x.fillStyle = '#fff'; x.beginPath(); x.arc(32, 32, 10, 0, TAU); x.fill();
+  return c;
+})();
+const flakes = Array.from({ length: 140 }, () => {
+  const z = Math.pow(Math.random(), 1.4);
+  return { x: rand(0, W), y: rand(0, H), z, r: .6 + z * 2.4, v: 18 + z * 50, ph: rand(0, TAU), wx: 0, wy: 0 };
+});
+let layers = [], lastInput = -1e9, blinkAt = 0, lastLand = 0;
+const topLayer = () => { for (let i = layers.length - 1; i >= 0; i--) if (!layers[i].out) return layers[i]; return null; };
+const CLIPS = { strut: 1.4, ho: 1.1, list: 1.6, throw: .8, carry: 1.4, load: 2.6, chimney: 2.6, bell: 1.3, jiggle: 1.1, burst: 2.6 };
+
+// A clip that is already playing restarts its hold instead of restarting from zero, so repeated clicks feel continuous.
+const REPLAY = { ho: .12, bell: .12 };
+function play(name, quiet) {
+  const now = performance.now(), top = topLayer();
+  if (top && top.name === name) {
+    if (REPLAY[name] == null) return;
+    if ((now - top.t0) / top.dur > REPLAY[name]) top.t0 = now - REPLAY[name] * top.dur;
+  } else {
+    for (const l of layers) l.out = true;
+    layers.push({ name, t0: now, dur: CLIPS[name] * 1000, p: 0, fired: false, out: false, w: sv(top ? 0 : 1) });
+  }
+  santa.squash.v += 1.6;
+  if (!quiet) haptic(name === 'burst' ? [14, 40, 22] : 8);
+  SFX[name] && SFX[name]();
+}
+const fwd = () => new V3(Math.sin(santa.yaw.x), 0, Math.cos(santa.yaw.x));
+function spawnPresent(from, vel) {
+  const cols = [[COL.red, COL.gold], [COL.green, COL.gold], [COL.blue, '#ffffff'], [COL.pink, '#ffffff'], [COL.gold, COL.red]][presents.length % 5];
+  const b = makeBody(rand(.26, .36), cols[0], cols[1]);
+  b.pos.copy(from); b.pos.y = Math.max(0, from.y - b.half); b.vel.copy(vel); b.w.set(rand(-7, 7), rand(-7, 7), rand(-7, 7));
+  b.inner.rotation.set(rand(0, 1), rand(0, TAU), 0); b.grounded = false; b.born = performance.now();
+  presents.push(b);
+}
+function grabGift() {
+  gift.state = 'held'; gift.outer.scale.setScalar(1); gift.outer.updateMatrixWorld(); rig.holdSpot.attach(gift.inner);
+  gift.hx.x = gift.inner.position.x; gift.hy.x = gift.inner.position.y; gift.hz.x = gift.inner.position.z;
+  gift.hx.v = gift.hz.v = 0; gift.hy.v = 4; santa.squash.v -= 1.2;
+  SFX.paper(); haptic(6);
+}
+function dropGift() {
+  const w = worldOf(gift.inner);
+  gift.outer.scale.setScalar(1); gift.outer.quaternion.identity(); gift.outer.position.set(w.x, w.y - gift.half, w.z);
+  gift.outer.updateMatrixWorld(); gift.outer.attach(gift.inner);
+  gift.pos.copy(gift.outer.position); gift.hov.x = 0;
+  gift.vel.set(santa.x.v * .45, 3.4, santa.z.v * .45).addScaledVector(fwd(), 1.2);
+  gift.w.set(rand(-2, 2), rand(-3, 3), rand(-2, 2)); gift.grounded = false; gift.state = 'fall'; santa.squash.v += 1.4;
+}
+
+// ---------- input ----------
+let segX = 0, lastDir = 0, flips = [], path = [], prevX = null;
+function onUI(e) { return e.target instanceof Element && e.target.closest('button'); }
+function track(e, now) {
+  if (pointer.has) {
+    const ms = Math.max(1, now - pointer.t);
+    pointer.vx = lerp(pointer.vx, (e.clientX - pointer.x) / ms * 1000, .5); pointer.vy = lerp(pointer.vy, (e.clientY - pointer.y) / ms * 1000, .5);
+  }
+  pointer.t = now; pointer.x = e.clientX; pointer.y = e.clientY; pointer.has = true; pointer.inside = true;
+  pointer.touch = e.pointerType !== 'mouse';
+}
+addEventListener('pointermove', e => {
+  const now = performance.now();
+  if (!pointer.has || Math.hypot(e.clientX - pointer.x, e.clientY - pointer.y) > 2) lastInput = now;
+  track(e, now);
+  // Shake detection: count wide left-right swings inside a short window, then read the average speed.
+  const px = prevX === null ? e.clientX : prevX, dx = e.clientX - px; prevX = e.clientX;
+  path.push({ t: now, d: Math.abs(dx) }); path = path.filter(m => now - m.t < 900);
+  const dir = Math.abs(dx) > 1 ? Math.sign(dx) : 0;
+  if (dir && dir !== lastDir) {
+    // px is the turning point, so the finished swing runs from segX to px.
+    if (lastDir && Math.abs(px - segX) > 40) flips.push({ t: now });
+    segX = px; lastDir = dir;
+  }
+  flips = flips.filter(f => now - f.t < 900);
+  if (flips.length >= 4) {
+    // Average horizontal speed over the window, in px/ms. A hard shake is about 2 or more.
+    const v = path.reduce((a, m) => a + m.d, 0) / Math.max(now - path[0].t, 1);
+    const top = topLayer();
+    if (v > 1.8) { if (!top || top.name !== 'burst') play('burst'); }
+    else if (!top) play('jiggle');
+    flips = [];
+  }
+});
+function nearGift() {
+  if (gift.state === 'held' || !pointer.inside) return false;
+  const [sx, sy] = toScreen(worldOf(gift.inner));
+  return Math.hypot(pointer.x - sx, pointer.y - sy) < 44;
+}
+addEventListener('pointerdown', e => {
+  const now = performance.now(); lastInput = now; track(e, now);
+  if (onUI(e)) return;
+  if (e.button === 1) e.preventDefault();
+  pointer.down = true; santa.pressed = true;
+  ripples.push({ x: e.clientX, y: e.clientY, t0: now }); puff(e.clientX, e.clientY, 10);
+  if (e.button === 0) { if (nearGift()) { grabGift(); return; } play('ho'); }
+  else if (e.button === 1) play('throw');
+  else if (e.button === 2) play('list');
+});
+function release() {
+  if (pointer.down) { pointer.down = false; santa.pressed = false; santa.squash.v += 2.4; }
+  if (gift.state === 'held') dropGift();
+}
+addEventListener('pointerup', release); addEventListener('pointercancel', release); addEventListener('blur', release);
+addEventListener('mouseout', e => { if (!e.relatedTarget) pointer.inside = false; });
+addEventListener('contextmenu', e => e.preventDefault());
+addEventListener('wheel', () => { lastInput = performance.now(); play('chimney'); }, { passive: true });
+addEventListener('keydown', () => { lastInput = performance.now(); });
+
+function puff(x, y, n, spread = 1) {
+  for (let i = 0; i < n; i++) {
+    const a = rand(0, TAU), v = rand(60, 210) * spread;
+    bits.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 60, g: 260, r: rand(1, 2.4), life: 1, dur: rand(.45, .7) });
+  }
+}
+function landAt(pos, vy) {
+  const [x, y] = toScreen(pos), vpx = vy * PX;
+  puff(x, y, Math.round(clamp(vpx / 120, 2, 7)), .6);
+  const now = performance.now();
+  if (now - lastLand > 70) { lastLand = now; haptic(clamp(Math.round(vpx / 160), 3, 10)); SFX.land(vpx); }
+}
+
+// ---------- sound ----------
+let ac = null, master = null, soundOn = false;
+function audio() {
+  if (!soundOn) return null;
+  if (!ac) { ac = new (window.AudioContext || window.webkitAudioContext)(); master = ac.createGain(); master.gain.value = .35; master.connect(ac.destination); }
+  if (ac.state === 'suspended') ac.resume();
+  return ac;
+}
+function tone(f, t, dec, g, type = 'sine') {
+  const o = ac.createOscillator(), v = ac.createGain();
+  o.type = type; o.frequency.value = f;
+  v.gain.setValueAtTime(0, t); v.gain.linearRampToValueAtTime(g, t + .006); v.gain.exponentialRampToValueAtTime(.0001, t + dec);
+  o.connect(v).connect(master); o.start(t); o.stop(t + dec + .05);
+}
+function noise(t, dur, g, f) {
+  const b = ac.createBuffer(1, Math.ceil(ac.sampleRate * dur), ac.sampleRate), d = b.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
+  const s = ac.createBufferSource(), bp = ac.createBiquadFilter(), v = ac.createGain();
+  s.buffer = b; bp.type = 'bandpass'; bp.frequency.value = f; v.gain.value = g;
+  s.connect(bp).connect(v).connect(master); s.start(t);
+}
+function bellAt(f, t, g = .1) { for (const [m, a] of [[1, 1], [2.4, .45], [4.1, .2]]) tone(f * m, t, 1.1 / m + .2, g * a); }
+const SFX = {
+  ho() { const a = audio(); if (!a) return; const t = a.currentTime; [392, 330, 262].forEach((f, i) => tone(f, t + i * .28, .4, .12, 'triangle')); },
+  list() { this.paper(); }, load() { this.paper(); },
+  paper() { const a = audio(); if (!a) return; const t = a.currentTime; for (let i = 0; i < 4; i++) noise(t + i * .05, .06, .25, 3000); },
+  throw() { const a = audio(); if (!a) return; noise(a.currentTime + .25, .3, .4, 900); },
+  chimney() { const a = audio(); if (!a) return; const t = a.currentTime; tone(392, t + .3, .2, .08, 'triangle'); tone(587, t + .42, .25, .08, 'triangle'); },
+  slide() { const a = audio(); if (!a) return; const t = a.currentTime; [784, 659, 523, 392, 330].forEach((f, i) => tone(f, t + i * .05, .2, .06, 'triangle')); },
+  pop() { const a = audio(); if (!a) return; const t = a.currentTime; noise(t, .08, .35, 1800); [330, 523, 784].forEach((f, i) => tone(f, t + .03 + i * .05, .25, .08, 'triangle')); },
+  bell() { const a = audio(); if (!a) return; const t = a.currentTime; for (let i = 0; i < 5; i++) bellAt(1320, t + i * .2, .08); },
+  jiggle() { const a = audio(); if (!a) return; const t = a.currentTime; for (let i = 0; i < 7; i++) tone(rand(2600, 3600), t + i * .07 + rand(0, .03), .22, .05); },
+  burst() { const a = audio(); if (!a) return; const t = a.currentTime; noise(t + .15, .15, .6, 500); this.jiggle(); },
+  land(v) { const a = audio(); if (!a) return; noise(a.currentTime, .05, clamp(v / 2500, .04, .25), 650); },
+};
+const soundBtn = document.getElementById('sound');
+soundBtn.addEventListener('click', () => {
+  soundOn = !soundOn; soundBtn.setAttribute('aria-pressed', String(soundOn)); haptic(8);
+  if (soundOn) play('bell', true);
+});
+
+// ---------- legend ----------
+const STATES = [['move', 'Move', 'strut'], ['ho', 'Left click', 'ho'], ['list', 'Right click', 'list'], ['throw', 'Middle click', 'throw'],
+  ['drag', 'Drag gift', 'carry'], ['load', 'Load', 'load'], ['chimney', 'Scroll', 'chimney'], ['bell', 'Volume', 'bell'],
+  ['jiggle', 'Shake gently', 'jiggle'], ['burst', 'Shake hard', 'burst'], ['rest', 'Rest', null]];
+const THUMB_P = { move: .2, ho: .17, list: .5, throw: .3, drag: .5, load: .7, chimney: .44, bell: .5, jiggle: .05, burst: .5 };
+const moves = document.getElementById('moves'), pillEl = document.getElementById('pill');
+const buttons = {}, thumbs = [];
+function drawThumb(th, now) {
+  const P = makePose();
+  if (th.key === 'rest') applyRest(P, now / 1000);
+  else applyClip(P, th.clip, th.live ? ((now - th.t0) / (CLIPS[th.clip] * 1000)) % 1 : THUMB_P[th.key]);
+  renderThumb(th.c, P, now / 1000, 128, th.key === 'chimney' ? .75 : 0);
+}
+for (const [key, label, clipName] of STATES) {
+  const b = document.createElement('button'); b.type = 'button';
+  const cv = document.createElement('canvas'); cv.width = 128; cv.height = 128;
+  b.append(cv, document.createTextNode(label)); moves.append(b); buttons[key] = b;
+  const th = { key, clip: clipName, c: cv.getContext('2d'), hover: false, live: false, t0: 0 };
+  thumbs.push(th); if (!moves.hidden) drawThumb(th, 0);
+  b.addEventListener('pointerenter', () => { th.hover = true; });
+  b.addEventListener('pointerleave', () => { th.hover = false; });
+  b.addEventListener('click', () => {
+    if (key === 'rest') { for (const l of layers) l.out = true; lastInput = -1e9; haptic(8); return; }
+    play(clipName);
+  });
+}
+{
+  const lc = document.getElementById('logo'); lc.width = 68; lc.height = 68;
+  renderThumb(lc.getContext('2d'), makePose(), 0, 68);
+  // With the legend hidden, the thumbnail renderer only ever draws the logo, so free its context and GPU memory.
+  if (moves.hidden) { tR.dispose(); tR.forceContextLoss(); }
+}
+const pill = { x: sv(0), o: sv(0) };
+let shownMode = '';
+function setMode(m) {
+  if (m === shownMode) return;
+  if (buttons[shownMode]) buttons[shownMode].classList.remove('on');
+  if (buttons[m]) buttons[m].classList.add('on');
+  // The pill jumps to its first button instead of sliding in from the left edge.
+  if (buttons[m] && pill.o.x < .05) { pill.x.x = buttons[m].offsetLeft; pill.x.v = 0; }
+  shownMode = m;
+}
+
+// ---------- body physics ----------
+const _q = new THREE.Quaternion(), _e = new THREE.Euler(), _ax = new V3();
+// Free-falling box: gravity, tumble, squash on each bounce, then it settles flat on the ground.
+function fall(b, h) {
+  if (!b.grounded) {
+    b.vel.y -= G * h; b.pos.addScaledVector(b.vel, h);
+    const wl = b.w.length();
+    if (wl > 1e-4) { _q.setFromAxisAngle(_ax.copy(b.w).divideScalar(wl), wl * h); b.inner.quaternion.premultiply(_q); }
+    if (b.pos.y <= 0) {
+      b.pos.y = 0; const vy = -b.vel.y;
+      if (vy > 2.4) { b.sq.v -= vy * .3; b.w.multiplyScalar(.5); b.vel.x *= .7; b.vel.z *= .7; b.vel.y = vy * .36; landAt(b.pos, vy); }
+      else { b.vel.y = 0; b.grounded = true; }
+    }
+  } else {
+    const f = Math.exp(-7 * h); b.vel.x *= f; b.vel.z *= f; b.pos.x += b.vel.x * h; b.pos.z += b.vel.z * h;
+    _e.setFromQuaternion(b.inner.quaternion, 'YXZ'); _q.setFromEuler(_e.set(0, _e.y, 0, 'YXZ'));
+    b.inner.quaternion.slerp(_q, 1 - Math.exp(-h * 9));
+  }
+  step(b.sq, 0, PSQ, h);
+}
+function placeBody(b, scale = 1) {
+  const hv = b.hov.x, k = (1 + hv * .07) * scale;
+  b.outer.position.set(b.pos.x, b.pos.y + hv * .12, b.pos.z);
+  b.outer.scale.set((1 - b.sq.x * .7) * k, (1 + b.sq.x) * k, (1 - b.sq.x * .7) * k);
+  const lift = b.outer.position.y;
+  b.blob.position.y = (.004 - lift) / b.outer.scale.y; b.blob.material.opacity = clamp(1 - lift / 3, .2, 1);
+}
+
+// ---------- loop ----------
+function drawOverlays(P, now) {
+  const [hx, hy] = toScreen(worldOf(rig.headTop));
+  if (P.bubble) {
+    const k = backOut(clamp(P.bubbleE * 1.2, 0, 1), 2);
+    fc.save(); fc.translate(hx + 30, hy - 10); fc.scale(k, k);
+    fc.font = '700 13px Figtree, system-ui, sans-serif';
+    const w = fc.measureText(P.bubble).width + 22;
+    fc.shadowColor = 'rgba(60,85,130,.2)'; fc.shadowBlur = 10; fc.shadowOffsetY = 3;
+    fc.fillStyle = '#fff'; fc.beginPath(); fc.roundRect(-w / 2, -26, w, 26, 13); fc.fill();
+    fc.beginPath(); fc.arc(-14, 7, 3, 0, TAU); fc.fill();
+    fc.shadowColor = 'transparent';
+    fc.fillStyle = '#3a3330'; fc.textAlign = 'center'; fc.textBaseline = 'middle'; fc.fillText(P.bubble, 0, -12.5);
+    fc.restore();
+  }
+  if (P.zz > .05) {
+    fc.fillStyle = '#7d8db0'; fc.textAlign = 'center';
+    for (let i = 0; i < 3; i++) {
+      const k = (now / 1600 + i / 3) % 1;
+      fc.globalAlpha = Math.sin(k * Math.PI) * clamp(P.zz, 0, 1); fc.font = `700 ${11 + i * 3}px Figtree, system-ui, sans-serif`;
+      fc.fillText('z', hx + 14 + k * 18 + Math.sin(k * 6 + i) * 3, hy + 12 - k * 36);
+    }
+    fc.globalAlpha = 1;
+  }
+}
+
+let last = performance.now(), warmed = false;
+const perf = { min: 1e9, ema: 16.7, slow: 0 };
+function frame() {
+  // performance.now() shares one clock with the input handlers, so clip timing cannot drift from event times.
+  const now = performance.now();
+  const ft = now - last, dt = Math.min(.05, ft / 1000); last = now;
+  // Adaptive resolution: the shortest recent frame is the display's refresh interval. If frames run well over it
+  // for over a second, render fewer pixels. It only steps down, so it cannot oscillate.
+  if (now > 3000 && ft < 100) {
+    perf.min = Math.min(ft, perf.min + .002); perf.ema += (ft - perf.ema) * .05;
+    perf.slow = perf.ema > perf.min * 1.35 + 1 ? perf.slow + dt : Math.max(0, perf.slow - dt);
+    if (perf.slow > 1.2 && DPR > 1) { dprCap = Math.max(1, DPR - .25); perf.slow = 0; perf.ema = perf.min; resize(); }
+  }
+  const t = now / 1000;
+  if (pointer.has && floorAt(pointer.x, pointer.y, target)) city.clampTarget(target);
+  const top = topLayer(), held = gift.state === 'held';
+  // Santa holds still for the chimney trip so the chimney stays under him.
+  const chimL = layers.find(l => l.name === 'chimney' && !l.out);
+  if (chimL && chimL.lx === undefined) { chimL.lx = santa.x.x; chimL.lz = santa.z.x; }
+  const tx = chimL ? chimL.lx : target.x, tz = chimL ? chimL.lz : target.z;
+  const resting = !top && !held && now - lastInput > 6000;
+  if (santa.wasResting && !resting) { santa.hop.v += 3.4; santa.squash.v += 2.2; }
+  santa.wasResting = resting;
+  const near = nearGift();
+
+  // Facing: toward travel while moving, toward the viewer after standing still.
+  const spd0 = Math.hypot(santa.x.v, santa.z.v);
+  if (spd0 > .6) santa.stillT = 0; else santa.stillT += dt;
+  let want = santa.yaw.x;
+  if (spd0 > .6 && !chimL) want = Math.atan2(santa.x.v, santa.z.v);
+  else if (santa.stillT > .7 || chimL) want = Math.atan2(camera.position.x - santa.x.x, camera.position.z - santa.z.x);
+  const yawTarget = santa.yaw.x + wrapAngle(want - santa.yaw.x);
+
+  // Physics, in fixed substeps so stiff springs stay stable at any frame rate.
+  const n = Math.max(1, Math.ceil(dt * 240)), h = dt / n, pillT = buttons[shownMode] ? buttons[shownMode].offsetLeft : null;
+  for (let i = 0; i < n; i++) {
+    const ax = POS.k * (tx - santa.x.x) - POS.d * santa.x.v, az = POS.k * (tz - santa.z.x) - POS.d * santa.z.v;
+    santa.x.v += ax * h; santa.x.x += santa.x.v * h; santa.z.v += az * h; santa.z.x += santa.z.v * h;
+    city.pushOut(santa, tx, tz);
+    step(santa.yaw, yawTarget, YAW, h);
+    const sy = Math.sin(santa.yaw.x), cy = Math.cos(santa.yaw.x);
+    const aF = ax * sy + az * cy, aR = ax * cy - az * sy, vF = santa.x.v * sy + santa.z.v * cy;
+    step(santa.pitch, clamp(vF / 37, -.2, .2), LEAN, h, -aF * .028);
+    step(santa.roll, 0, LEAN, h, aR * .028);
+    step(santa.hatX, 0, HAT, h, -aF * .06); step(santa.hatZ, 0, HAT, h, aR * .06);
+    santa.hatX.x = clamp(santa.hatX.x, -1.1, 1.1); santa.hatZ.x = clamp(santa.hatZ.x, -1.1, 1.1);
+    step(santa.pomX, santa.hatX.x * .5, POM, h); step(santa.pomZ, santa.hatZ.x * .5, POM, h);
+    step(santa.squash, santa.pressed ? -.1 : 0, SQ, h);
+    step(santa.belly, 0, BELLY, h);
+    step(santa.restW, resting ? 1 : 0, resting ? REST_IN : REST_OUT, h);
+    step(santa.hop, 0, HOP, h);
+    step(santa.holdW, held ? 1 : 0, HOLD, h);
+    step(dot, pointer.down ? .55 : 1, DOT, h); step(dotA, pointer.inside && !pointer.touch ? 1 : 0, FADE, h);
+    step(pill.o, pillT !== null ? 1 : 0, FADE, h);
+    if (pillT !== null) step(pill.x, pillT, PILL, h);
+    step(cam.x, 0, CAM, h); step(cam.y, 0, CAM, h);
+    step(cam.px, RM || !pointer.has ? 0 : (pointer.x / W - .5) * 1.2, PAR, h); step(cam.py, RM || !pointer.has ? 0 : (pointer.y / H - .5) * -.6, PAR, h);
+    for (const l of layers) step(l.w, l.out ? 0 : 1, FADE, h);
+    if (held) {
+      step(gift.hx, 0, GHOLD, h, -aR * .035); step(gift.hy, 0, GHOLD, h); step(gift.hz, 0, GHOLD, h, -aF * .035);
+    } else {
+      fall(gift, h); step(gift.hov, near ? 1 : 0, HOV, h);
+      if (gift.state === 'fall' && gift.grounded) gift.state = 'ground';
+    }
+    for (const p of presents) fall(p, h);
+  }
+  const spd = Math.hypot(santa.x.v, santa.z.v), amt = clamp(spd * PX / 380, 0, 1);
+  santa.phase += spd * dt * 7;
+  const si = Math.floor(santa.phase / Math.PI);
+  if (si !== santa.stepIdx && amt > .35 && !resting) {
+    santa.belly.v += 1.1 * amt; santa.squash.v -= .5 * amt;
+    city.footprint(santa.x.x, santa.z.x, santa.yaw.x, si % 2 ? 1 : -1, now);
+    const [fx, fy] = toScreen(new V3(santa.x.x, 0, santa.z.x));
+    for (let i = 0; i < 3; i++) bits.push({ x: fx, y: fy, vx: rand(-50, 50), vy: rand(-150, -60), g: 700, r: rand(.8, 1.8), life: 1, dur: rand(.3, .5) });
+  }
+  santa.stepIdx = si;
+
+  // Pose: base, walk, hold, then each clip layer cross-fades on top, then rest, then the physics springs.
+  const P = makePose();
+  P.sy *= 1 + .012 * Math.sin(t * 2.4);
+  if (now > blinkAt) { if (now > blinkAt + 120) blinkAt = now + rand(2500, 5000); else P.eyes = .1; }
+  if (amt > .02) applyWalk(P, santa.phase, amt);
+  if (santa.holdW.x > .001) applyHold(P, clamp(santa.holdW.x, 0, 1.1));
+  for (const l of layers) {
+    const p = (now - l.t0) / l.dur;
+    if (!l.fired && !l.out) {
+      if (l.name === 'throw' && p >= .47) {
+        l.fired = true;
+        const v = fwd().multiplyScalar(rand(4.3, 6)).add(new V3(santa.x.v * .3, rand(6.3, 8), santa.z.v * .3));
+        spawnPresent(worldOf(rig.arms[1].hand), v); santa.squash.v += 1.2; haptic(6);
+      }
+      if (l.name === 'burst' && p >= .08) {
+        l.fired = true; const from = worldOf(rig.sack);
+        for (let i = 0; i < 6; i++) { const a = rand(0, TAU), s = rand(2, 5); spawnPresent(from, new V3(Math.cos(a) * s, rand(5.5, 9.5), Math.sin(a) * s)); }
+        const [sx, sy] = toScreen(from); puff(sx, sy, 16, 1.4);
+        if (!RM) { cam.x.v += rand(-1, 1) * 3; cam.y.v -= 2.5; }
+        santa.squash.v -= 3; haptic([16, 30, 24]);
+      }
+    }
+    if (l.name === 'chimney' && !l.out) chimneyEvents(l, p);
+    l.p = p;
+    const Q = { ...P }; applyClip(Q, l.name, clamp(p, 0, 1)); blendPose(P, Q, clamp(l.w.x, 0, 1));
+  }
+  layers = layers.filter(l => l.p < 1 && !(l.out && l.w.x < .01));
+  if (santa.restW.x > .002) { const R = { ...P }; applyRest(R, t); blendPose(P, R, clamp(santa.restW.x, 0, 1)); }
+  P.pitch += santa.pitch.x; P.roll += santa.roll.x; P.hatX += santa.hatX.x; P.hatZ += santa.hatZ.x;
+  P.pomX = santa.pomX.x - santa.hatX.x * .5; P.pomZ = santa.pomZ.x - santa.hatZ.x * .5;
+  P.sx *= 1 + santa.belly.x * .8; P.sy *= 1 - santa.belly.x * .6; P.sq += santa.squash.x; P.y += santa.hop.x;
+  // The head turns toward the real pointer, which leads Santa while he catches up.
+  const dx = tx - santa.x.x, dz = tz - santa.z.x, dd = Math.hypot(dx, dz);
+  P.headYaw += clamp(wrapAngle(Math.atan2(dx, dz) - santa.yaw.x), -.7, .7) * clamp(dd / 1.2, 0, 1) * (1 - P.sit);
+
+  const legendFor = { strut: 'move', ho: 'ho', list: 'list', throw: 'throw', carry: 'drag', load: 'load', chimney: 'chimney', bell: 'bell', jiggle: 'jiggle', burst: 'burst' };
+  const top2 = topLayer();
+  setMode(top2 ? legendFor[top2.name] : held ? 'drag' : santa.restW.x > .5 ? 'rest' : amt > .25 ? 'move' : '');
+
+  // Place everything and render.
+  rig.root.position.set(santa.x.x, 0, santa.z.x); rig.root.rotation.y = santa.yaw.x;
+  poseRig(rig, P, t); rig.sdf.update();
+  if (held) {
+    gift.inner.position.set(gift.hx.x, gift.hy.x, gift.hz.x);
+    _q.setFromEuler(_e.set(gift.hz.x * 1.2, 0, -gift.hx.x * 1.2, 'XYZ'));
+    gift.inner.quaternion.slerp(_q, 1 - Math.exp(-dt * 14));
+  } else placeBody(gift);
+  for (let i = presents.length - 1; i >= 0; i--) {
+    const b = presents[i], left = 6000 - (now - b.born), k = clamp(left / 350, 0, 1);
+    if (left <= 0) { scene.remove(b.outer); presents.splice(i, 1); continue; }
+    placeBody(b, k < 1 ? Math.max(.001, ease(k)) : 1);
+  }
+  placeCamera(cam.px.x + cam.x.x * .05, cam.py.x + cam.y.x * .05);
+  city.update(t, dt, now, santa.x.x, santa.z.x);
+  {
+    const [, fy] = toScreen(new V3(santa.x.x, 1, santa.z.x));
+    const f = 1 - fy / H, amt = RM ? 0 : 1.6;
+    for (const p of [tiltH, tiltV]) { p.uniforms.uFocus.value = f; p.uniforms.uAmt.value = amt; }
+    tiltH.uniforms.uDir.value.set(1 / (W * DPR), 0); tiltV.uniforms.uDir.value.set(0, 1 / (H * DPR));
+  }
+  if (!warmed) {
+    // Render one frame with every hidden object shown, so each shader and shadow variant compiles now and not on first use.
+    // The browser only shows the frame drawn after this one.
+    const hidden = []; scene.traverse(o => { if (!o.visible) { hidden.push(o); o.visible = true; } });
+    composer.render(); for (const o of hidden) o.visible = false; warmed = true;
+  }
+  composer.render();
+
+  // Legend: sliding pill, live thumbnails for the hovered and active buttons.
+  if (!moves.hidden) pillEl.style.transform = `translateX(${pill.x.x.toFixed(2)}px) scaleX(${(1 + clamp(Math.abs(pill.x.v) / 5000, 0, .22)).toFixed(3)})`;
+  if (!moves.hidden) pillEl.style.opacity = clamp(pill.o.x, 0, 1).toFixed(3);
+  if (!moves.hidden) for (const th of thumbs) {
+    const live = th.hover || th.key === shownMode;
+    if (live && !th.live) th.t0 = now;
+    if (live || th.live) { th.live = live; drawThumb(th, now); }
+  }
+
+  // Snow, with a wake behind the pointer.
+  pointer.vx *= Math.exp(-dt * 10); pointer.vy *= Math.exp(-dt * 10);
+  nc.setTransform(DPR, 0, 0, DPR, 0, 0); nc.clearRect(0, 0, W, H);
+  const wind = RM ? 0 : .05;
+  for (const s of flakes) {
+    if (pointer.inside) {
+      const d = Math.hypot(s.x - pointer.x, s.y - pointer.y);
+      if (d < 120) { const f = (1 - d / 120) * (.3 + s.z) * wind; s.wx += pointer.vx * f; s.wy += pointer.vy * f; }
+    }
+    const damp = Math.exp(-dt * 2.2); s.wx *= damp; s.wy *= damp;
+    s.y += (s.v + s.wy) * dt; s.x += (Math.sin(t * .8 + s.ph) * 14 * (.4 + s.z) + s.wx) * dt;
+    if (s.y > H + 6) { s.y = -6; s.x = rand(0, W); s.wx = s.wy = 0; }
+    if (s.x < -10) s.x = W + 10; else if (s.x > W + 10) s.x = -10;
+    nc.globalAlpha = .35 + s.z * .6;
+    const k = s.r / 10; nc.drawImage(FLAKE, s.x - 32 * k, s.y - 32 * k, 64 * k, 64 * k);
+  }
+  nc.globalAlpha = 1;
+
+  // Effects layer above the 3D scene.
+  fc.setTransform(DPR, 0, 0, DPR, 0, 0); fc.clearRect(0, 0, W, H);
+  drawOverlays(P, now);
+  for (let i = bits.length - 1; i >= 0; i--) {
+    const b = bits[i];
+    b.vy += b.g * dt; b.vx *= Math.exp(-dt * 3); b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt / b.dur;
+    if (b.life <= 0) { bits.splice(i, 1); continue; }
+    fc.globalAlpha = b.life;
+    fc.fillStyle = 'rgba(80,110,160,.25)'; fc.beginPath(); fc.arc(b.x, b.y + .7, b.r + .3, 0, TAU); fc.fill();
+    fc.fillStyle = b.c || '#fff'; fc.beginPath(); fc.arc(b.x, b.y, b.r * (.6 + .4 * b.life), 0, TAU); fc.fill();
+  }
+  for (let i = ripples.length - 1; i >= 0; i--) {
+    const r = ripples[i], k = (now - r.t0) / 420;
+    if (k >= 1) { ripples.splice(i, 1); continue; }
+    const e = 1 - Math.pow(1 - k, 3), rr = 6 + e * 28;
+    fc.globalAlpha = 1 - k; fc.lineWidth = 2.5 * (1 - k) + .5;
+    fc.strokeStyle = '#fff'; fc.beginPath(); fc.ellipse(r.x, r.y, rr, rr * .6, 0, 0, TAU); fc.stroke();
+  }
+  fc.globalAlpha = 1;
+  if (dotA.x > .01) {
+    fc.globalAlpha = clamp(dotA.x, 0, 1);
+    fc.fillStyle = '#fff'; fc.beginPath(); fc.arc(pointer.x, pointer.y, 5 * dot.x, 0, TAU); fc.fill();
+    fc.fillStyle = 'rgba(34,48,74,.85)'; fc.beginPath(); fc.arc(pointer.x, pointer.y, 3.2 * dot.x, 0, TAU); fc.fill();
+    fc.globalAlpha = 1;
+  }
+
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+setTimeout(() => { if (!topLayer()) play('load', true); }, 500);
+</script>
+</body>
+</html>
